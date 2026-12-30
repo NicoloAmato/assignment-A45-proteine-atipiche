@@ -1,0 +1,8 @@
+feature,type,description,min,max,mean,std,median,iqr,n_unique,notes
+mcg,continua,Metodo di McGeoch per il riconoscimento della sequenza segnale,0.0,0.89,0.5000595238095238,0.19463397572377034,0.5,0.32250000000000006,78,
+gvh,continua,Metodo di von Heijne per il riconoscimento della sequenza segnale,0.16,1.0,0.5,0.14815683501342095,0.47,0.16999999999999993,63,
+lip,binaria,Punteggio sequenza consenso Signal Peptidase II di von Heijne (binaria),0.48,1.0,0.4954761904761905,0.0884952787259721,0.48,0.0,2,"Distribuzione valori: 0.48 (n=326), 1.00 (n=10)"
+chg,binaria,Presenza di carica all'N-terminale di lipoproteine predette (binaria),0.5,1.0,0.5014880952380952,0.027277236279499045,0.5,0.0,2,"Distribuzione valori: 0.50 (n=335), 1.00 (n=1) (quasi-costante: rischio varianza nulla in training fold)."
+aac,continua,Analisi discriminante del contenuto amminoacidico (membrana esterna vs periplasma),0.0,0.88,0.5000297619047619,0.12237573291754913,0.495,0.14999999999999997,59,
+alm1,continua,Punteggio ALOM per regioni transmembrana,0.03,1.0,0.5001785714285715,0.21575130297051623,0.455,0.37999999999999995,82,
+alm2,continua,Punteggio ALOM dopo esclusione di regioni segnale potenzialmente scindibili,0.0,0.99,0.49973214285714296,0.20941051515928005,0.43,0.36,77,

@@ -1,0 +1,9 @@
+target_class,description,count,proportion,percent,sufficiency_status,evaluable_primary,evaluable_strict,notes
+cp,Citoplasma (cytoplasm),143,0.4255952380952381,42.55952380952381,sufficient,True,True,Numerosità adeguata per stima del centroide in ogni fold.
+im,Membrana interna senza sequenza segnale (inner membrane without signal sequence),77,0.22916666666666666,22.916666666666668,sufficient,True,True,Numerosità adeguata per stima del centroide in ogni fold.
+pp,Periplasma (periplasm),52,0.15476190476190477,15.476190476190476,sufficient,True,True,Numerosità adeguata per stima del centroide in ogni fold.
+imU,"Membrana interna, sequenza segnale non scindibile (inner membrane, uncleavable signal)",35,0.10416666666666667,10.416666666666666,sufficient,True,True,Numerosità adeguata per stima del centroide in ogni fold.
+om,Membrana esterna (outer membrane),20,0.05952380952380952,5.9523809523809526,sufficient,True,True,Numerosità adeguata per stima del centroide in ogni fold.
+omL,Lipoproteina di membrana esterna (outer membrane lipoprotein),5,0.01488095238095238,1.4880952380952381,borderline,True,False,"Numerosità al limite per 5-fold CV (n=5, 4 osservazioni in training per fold; inclusa con controllo di sensibilità)."
+imS,"Membrana interna, sequenza segnale scindibile (inner membrane, cleavable signal)",2,0.005952380952380952,0.5952380952380952,insufficient,False,False,Numerosità insufficiente per 5-fold CV (n=2 < 5; centroide di training basato su <=1 osservazione).
+imL,Lipoproteina di membrana interna (inner membrane lipoprotein),2,0.005952380952380952,0.5952380952380952,insufficient,False,False,Numerosità insufficiente per 5-fold CV (n=2 < 5; centroide di training basato su <=1 osservazione).

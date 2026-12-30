@@ -1,0 +1,9 @@
+target_class,description,sufficiency_status,n,n_errors,error_rate,dist_median_all,dist_median_correct,dist_median_error,n_low_half,err_rate_low_half,n_high_half,err_rate_high_half,roc_auc_within_class,mannwhitney_p
+cp,Citoplasma (cytoplasm),sufficient,143,4,0.027972027972027972,1.10664096599521,1.100220761431198,2.084184005124754,72,0.0,71,0.056338028169014086,0.9442446043165468,0.00036463386778040667
+im,Membrana interna senza sequenza segnale (inner membrane without signal sequence),sufficient,77,12,0.15584415584415584,1.470263680173611,1.2910923072611613,1.990668320185943,39,0.05128205128205128,38,0.2631578947368421,0.7602564102564102,0.004455887185927921
+pp,Periplasma (periplasm),sufficient,52,6,0.11538461538461539,1.1718388564042659,1.1170530826075376,2.382593601806367,26,0.0,26,0.23076923076923078,0.9166666666666667,0.0002641645856378558
+imU,"Membrana interna, sequenza segnale non scindibile (inner membrane, uncleavable signal)",sufficient,35,14,0.4,1.054035934885565,0.9988093725100291,1.386464168827573,18,0.3333333333333333,17,0.47058823529411764,0.6020408163265306,0.32055565684897336
+om,Membrana esterna (outer membrane),sufficient,20,3,0.15,1.2545223156630296,1.2445597669481272,2.1822197233457965,10,0.0,10,0.3,0.9803921568627451,0.0035087719298245615
+omL,Lipoproteina di membrana esterna (outer membrane lipoprotein),borderline,5,0,0.0,0.8709290140776303,0.8709290140776303,,3,0.0,2,0.0,,
+imS,"Membrana interna, sequenza segnale scindibile (inner membrane, cleavable signal)",insufficient,2,2,1.0,2.6409637685531395,,2.6409637685531395,1,1.0,1,1.0,,
+imL,Lipoproteina di membrana interna (inner membrane lipoprotein),insufficient,2,2,1.0,10.096143890437162,,10.096143890437162,1,1.0,1,1.0,,
