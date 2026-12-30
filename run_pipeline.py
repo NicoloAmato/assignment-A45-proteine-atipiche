@@ -43,6 +43,7 @@ def run_full_pipeline(
     n_splits: int = 5,
     n_repeats_stability: int = 20,
     random_state: int = 42,
+    write_summary: bool = False,
 ) -> dict:
     """Esegue l'intera pipeline: carico dati, CV, statistica, grafici e report."""
     data_path = project_dir / "data" / "raw" / "ecoli.data"
@@ -223,24 +224,26 @@ def run_full_pipeline(
     )
     plt.close(fig4)
 
-    # 7. Generazione riepilogo Markdown automatico
-    report_path = generate_markdown_report(
-        output_path=project_dir / "results" / "report_summary.md",
-        class_summary_df=class_summary_df,
-        q5_primary=q5_primary,
-        q5_benchmark=q5_benchmark,
-        q10_primary=q10_primary,
-        stats_primary=stats_primary,
-        stats_benchmark=stats_benchmark,
-        stats_cont5=stats_cont5,
-        stats_strict=stats_strict,
-        stats_all336=stats_all336,
-        per_class_df=per_class_df,
-        atypical_df=atypical_df,
-        rare_audit_df=rare_audit_df,
-        fold_meta_primary=exp_primary.fold_metadata_df,
-        rep20_summary_stats=rep20_summary_stats,
-    )
+    # 7. Generazione riepilogo Markdown automatico (opzionale, per non duplicare results/report.md)
+    report_path: Path | None = None
+    if write_summary:
+        report_path = generate_markdown_report(
+            output_path=project_dir / "results" / "report_summary.md",
+            class_summary_df=class_summary_df,
+            q5_primary=q5_primary,
+            q5_benchmark=q5_benchmark,
+            q10_primary=q10_primary,
+            stats_primary=stats_primary,
+            stats_benchmark=stats_benchmark,
+            stats_cont5=stats_cont5,
+            stats_strict=stats_strict,
+            stats_all336=stats_all336,
+            per_class_df=per_class_df,
+            atypical_df=atypical_df,
+            rare_audit_df=rare_audit_df,
+            fold_meta_primary=exp_primary.fold_metadata_df,
+            rep20_summary_stats=rep20_summary_stats,
+        )
 
     return {
         "report_path": report_path,
@@ -278,6 +281,11 @@ def main() -> None:
         help="Numero di ripetizioni per la verifica di stabilità (default: 20).",
     )
     parser.add_argument("--seed", type=int, default=42, help="Seed casuale (default: 42).")
+    parser.add_argument(
+        "--write-summary",
+        action="store_true",
+        help="Genera anche il riepilogo Markdown automatico in results/report_summary.md.",
+    )
     args = parser.parse_args()
 
     project_dir = Path(__file__).resolve().parent
@@ -288,16 +296,22 @@ def main() -> None:
         n_splits=args.splits,
         n_repeats_stability=args.repeats,
         random_state=args.seed,
+        write_summary=args.write_summary,
     )
     sp = res["stats_primary"]
     q5 = res["q5_primary"]
     print("=== Pipeline UCI Ecoli completata ===")
     print(f"Classificatore primario: {args.primary_clf} | Benchmark: {args.benchmark_clf}")
-    print(f"Accuratezza OOF (classi valutabili N={sp['n_evaluable']}): {sp['accuracy']*100:.2f}% (Errori: {sp['n_errors']})")
+    print(
+        f"Metriche OOF (classi valutabili N={sp['n_evaluable']}): "
+        f"Acc={sp['accuracy']*100:.2f}% | BalAcc={sp['balanced_accuracy']*100:.2f}% | "
+        f"Macro-F1={sp['macro_f1']:.3f} (Errori: {sp['n_errors']})"
+    )
     print(f"Errore Q1 -> Q5: {q5.iloc[0]['error_rate']*100:.1f}% -> {q5.iloc[-1]['error_rate']*100:.1f}%")
     print(f"Mediana dist. Corrette vs Errate: {sp['dist_median_correct']:.2f} vs {sp['dist_median_error']:.2f} (p={sp['mannwhitney_p_twosided']:.2e})")
     print(f"ROC-AUC distanza: {sp['roc_auc_distance']:.3f} | Logit aggiustato per classe OR={sp['logit_adj_or_per_unit_dist']:.2f} (p={sp['logit_adj_p']:.2e})")
-    print(f"Report generato: {res['report_path']}")
+    if res["report_path"] is not None:
+        print(f"Report automatico generato: {res['report_path']}")
 
 
 if __name__ == "__main__":

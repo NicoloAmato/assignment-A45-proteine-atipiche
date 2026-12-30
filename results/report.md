@@ -114,9 +114,9 @@ Ordinando le 332 osservazioni per distanza crescente dal centroide della propria
 | Quintile | Intervallo d (unità z) | Mediana d | n | Errori LogReg | Tasso LogReg | IC 95% Wilson | Nearest Centroid |
 | --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
 | Q1 (più tipiche) | [0.21, 0.87] | 0.73 | 67 | 4 | 6.0% | [2.3%, 14.4%] | 1.5% |
-| Q2 | (0.87, 1.07] | 0.97 | 66 | 2 | 3.0% | [0.8%, 10.4%] | 4.5% |
-| Q3 | (1.07, 1.34] | 1.21 | 66 | 2 | 3.0% | [0.8%, 10.4%] | 12.1% |
-| Q4 | (1.34, 1.71] | 1.48 | 66 | 7 | 10.6% | [5.2%, 20.3%] | 19.7% |
+| Q2 | (0.87, 1.07] | 0.97 | 66 | 2 | 3.0% | [0.8%, 10.4%] | 3.0% |
+| Q3 | (1.07, 1.34] | 1.21 | 66 | 2 | 3.0% | [0.8%, 10.4%] | 6.1% |
+| Q4 | (1.34, 1.71] | 1.48 | 66 | 7 | 10.6% | [5.2%, 20.3%] | 16.7% |
 | Q5 (più atipiche) | [1.72, 6.42] | 2.11 | 67 | 24 | 35.8% | [25.4%, 47.8%] | 50.7% |
 
 Nei primi tre quintili (il 60% delle proteine più vicine al proprio centroide) l'errore della regressione logistica resta basso, tra il 3.0% e il 6.0%. In Q4 sale al 10.6% e in Q5 arriva al **35.8%**: il solo quinto quintile raccoglie **24 dei 39 errori totali (61.5%)**. Dividendo i dati in 10 decili (`D1-D10`) si vede lo stesso salto nella coda destra: l'errore resta tra 0.0% (`D4`, `D5`) e 6.1% fino a `D7`, poi sale al 15.2% in `D8`, al 30.3% in `D9` e al **41.2% in D10** (14 errori su 34 proteine, $d \in [2.11, 6.42]$).
@@ -151,9 +151,11 @@ Le prove di sensibilità (Tabella 5 e Figura 3b) confermano che il risultato è 
 | Benchmark (`nearest_centroid`, 7 feat.) | 332 | 84.34% (52) | 1.5% -> 50.7% | 0.853 | 8.65 [4.24, 17.68] |
 | Solo 5 feature continue (senza `lip`, `chg`) | 332 | 87.95% (40) | 4.5% -> 32.8% | 0.762 | 4.72 [2.53, 8.80] |
 | Senza `chg` (6 feature, $n \ge 5$) | 332 | 88.25% (39) | 6.0% -> 35.8% | 0.768 | 4.13 [2.25, 7.59] |
-| Stretto senza `omL` ($n \ge 10$) | 327 | 88.07% (39) | 6.1% -> 35.4% | 0.768 | 4.13 [2.25, 7.59] |
+| Stretto senza `omL` ($n \ge 10$) | 327 | 88.07% (39) | 6.1% -> 36.4% | 0.768 | 4.13 [2.25, 7.59] |
 | Dataset completo (incluse `imS`, `imL`) | 336 | 87.20% (43) | 5.9% -> 38.8% | 0.788 | 4.13 [2.25, 7.59] |
-| Media 20 ripetizioni (100 fold, `logreg`) | 332 | n.a. | 4.6% -> 35.4% | $\rho = 0.348$ | Confermato ($p < 10^{-9}$) |
+| Media 20 ripetizioni (100 fold, `logreg`) | 332 | n.a.* | 4.6% -> 35.4% | $\rho = 0.348$* | $p < 10^{-9}$* |
+
+*\*Nota: sulle 20 ripetizioni della 5-fold CV il tasso di errore medio per proteina è una variabile continua in $[0, 1]$ anziché binaria; l'associazione con la distanza media è quindi valutata tramite correlazione di Spearman ($\rho = 0.348$, $p < 10^{-9}$) invece di ROC-AUC e Odds Ratio logistico binario.*
 
 ### 4.3 Audit delle classi con numerosità insufficiente (`imS`, `imL`) e al limite (`omL`)
 La Tabella 6 riporta le 9 proteine appartenenti alle classi con meno di 10 osservazioni. Tutte e 4 le proteine di `imS` e `imL` vengono sbagliate (100% di errore anche su 20 ripetizioni), perché in training rimane un solo esempio ($n_{\text{train}} = 1$). Su `CYOA_ECOLI` (`imL`) l'unico riferimento di training è `NLPA_ECOLI` (che ha `chg = 1.00`), generando una distanza estrema e distorta di $d = 16.78$. Al contrario, le 5 proteine `omL` formano un gruppo compatto con `lip = 1.00` e vengono classificate tutte correttamente (5 su 5).

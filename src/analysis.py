@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Sequence
 
 import numpy as np
 import pandas as pd
 from scipy import optimize, stats
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import balanced_accuracy_score, f1_score, roc_auc_score
 
 from .data_loader import CLASS_DESCRIPTIONS, FEATURE_COLS
 
@@ -196,12 +197,40 @@ def compute_statistical_tests(
     q25_c, q75_c = np.percentile(d_corr, [25, 75])
     q25_e, q75_e = np.percentile(d_err, [25, 75])
 
+    if "pred_class" in work.columns:
+        labels = sorted(work[class_col].unique())
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=UserWarning)
+            bal_acc = float(balanced_accuracy_score(work[class_col], work["pred_class"]))
+        macro_f1 = float(
+            f1_score(
+                work[class_col],
+                work["pred_class"],
+                labels=labels,
+                average="macro",
+                zero_division=0,
+            )
+        )
+    else:
+        bal_acc = np.nan
+        macro_f1 = np.nan
+
+    q5_tbl = compute_quantile_error_table(
+        work, dist_col=dist_col, error_col=error_col, conf_col=None, n_bins=5
+    )
+    q1_err = float(q5_tbl.iloc[0]["error_rate"]) if len(q5_tbl) >= 1 else np.nan
+    q5_err = float(q5_tbl.iloc[-1]["error_rate"]) if len(q5_tbl) >= 1 else np.nan
+
     return {
         "n_evaluable": int(len(work)),
         "n_errors": n_err,
         "n_correct": n_corr,
         "accuracy": float(n_corr / len(work)),
+        "balanced_accuracy": bal_acc,
+        "macro_f1": macro_f1,
         "error_rate": float(n_err / len(work)),
+        "q1_error_rate": q1_err,
+        "q5_error_rate": q5_err,
         "dist_mean_correct": float(np.mean(d_corr)),
         "dist_median_correct": float(np.median(d_corr)),
         "dist_iqr_correct": float(q75_c - q25_c),
@@ -229,11 +258,51 @@ def compute_statistical_tests(
     }
 
 
+def _holm_bonferroni(p_values: Sequence[float]) -> list[float]:
+    """Applica la correzione step-down di Holm-Bonferroni a una sequenza di p-value."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    indexed = sorted(enumerate(p_values), key=lambda kv: kv[1])
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, (orig_idx, p) in enumerate(indexed):
+        val = min(1.0, float(p) * (m - rank))
+        running_max = max(running_max, val)
+        adjusted[orig_idx] = running_max
+    return adjusted
+
+
 def compute_per_class_analysis(
     pred_df: pd.DataFrame,
     class_summary_df: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Analizza errore e distanza all'interno di ogni singola classe."""
+    """Analizza errore, F1, distanza e p-value (con Holm-Bonferroni) per singola classe."""
+    eval_primary = filter_by_class_sufficiency(pred_df, class_summary_df, mode="primary")
+    eval_classes = sorted(eval_primary["true_class"].unique())
+    f1_eval_map: dict[str, float] = {}
+    if "pred_class" in eval_primary.columns and len(eval_classes) > 0:
+        f1_vals = f1_score(
+            eval_primary["true_class"],
+            eval_primary["pred_class"],
+            labels=eval_classes,
+            average=None,
+            zero_division=0,
+        )
+        f1_eval_map = {c: float(v) for c, v in zip(eval_classes, f1_vals)}
+
+    all_classes = sorted(pred_df["true_class"].unique())
+    f1_all_map: dict[str, float] = {}
+    if "pred_class" in pred_df.columns and len(all_classes) > 0:
+        f1_vals_all = f1_score(
+            pred_df["true_class"],
+            pred_df["pred_class"],
+            labels=all_classes,
+            average=None,
+            zero_division=0,
+        )
+        f1_all_map = {c: float(v) for c, v in zip(all_classes, f1_vals_all)}
+
     rows = []
     for _, cinfo in class_summary_df.iterrows():
         cls = cinfo["target_class"]
@@ -256,12 +325,15 @@ def compute_per_class_analysis(
             mw_p = np.nan
             auc_c = np.nan
 
+        f1_cls = f1_eval_map.get(cls, f1_all_map.get(cls, np.nan))
+
         rows.append(
             {
                 "target_class": cls,
                 "description": cinfo["description"],
                 "sufficiency_status": cinfo["sufficiency_status"],
                 "n": n,
+                "f1_class": f1_cls,
                 "n_errors": n_err,
                 "error_rate": err_rate,
                 "dist_median_all": med,
@@ -273,10 +345,17 @@ def compute_per_class_analysis(
                 "err_rate_high_half": float(high_sub["is_error"].mean()) if len(high_sub) else np.nan,
                 "roc_auc_within_class": auc_c,
                 "mannwhitney_p": mw_p,
+                "mannwhitney_p_holm": np.nan,
             }
         )
 
-    return pd.DataFrame(rows)
+    out_df = pd.DataFrame(rows)
+    suff_mask = (out_df["sufficiency_status"] == "sufficient") & out_df["mannwhitney_p"].notna()
+    if suff_mask.any():
+        out_df.loc[suff_mask, "mannwhitney_p_holm"] = _holm_bonferroni(
+            out_df.loc[suff_mask, "mannwhitney_p"].tolist()
+        )
+    return out_df
 
 
 def extract_atypical_cases(
