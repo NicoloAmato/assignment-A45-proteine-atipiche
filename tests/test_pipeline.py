@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from src.analysis import (
+    compute_per_class_analysis,
     compute_quantile_error_table,
     compute_statistical_tests,
     filter_by_class_sufficiency,
@@ -131,6 +132,17 @@ def test_quantile_coverage_and_rare_class_flagging(ecoli_df):
 
     stats_res = compute_statistical_tests(eval_primary)
     assert 0.0 <= stats_res["roc_auc_distance"] <= 1.0
+    assert 0.0 <= stats_res["balanced_accuracy"] <= 1.0
+    assert 0.0 <= stats_res["macro_f1"] <= 1.0
+    assert np.isclose(stats_res["q1_error_rate"], q5.iloc[0]["error_rate"])
+    assert np.isclose(stats_res["q5_error_rate"], q5.iloc[-1]["error_rate"])
+
+    per_cls = compute_per_class_analysis(exp.predictions_df, cls_sum)
+    suff = per_cls[per_cls["sufficiency_status"] == "sufficient"]
+    assert suff["f1_class"].between(0.0, 1.0).all()
+    assert suff["mannwhitney_p_holm"].notna().all()
+    assert (suff["mannwhitney_p_holm"] >= suff["mannwhitney_p"] - 1e-12).all()
+    assert (suff["mannwhitney_p_holm"] <= 1.0).all()
 
 
 def test_extensible_classifier_registry(ecoli_df):
