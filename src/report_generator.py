@@ -1,4 +1,4 @@
-"""Generazione della relazione finale in Markdown (`outputs/report.md`)."""
+"""Generazione del riepilogo automatico in Markdown (`results/report_summary.md`)."""
 
 from __future__ import annotations
 

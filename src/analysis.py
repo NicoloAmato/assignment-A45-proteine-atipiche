@@ -199,6 +199,8 @@ def compute_statistical_tests(
 
     if "pred_class" in work.columns:
         labels = sorted(work[class_col].unique())
+        eval_class_set = set(labels)
+        n_pred_outside_eval = int((~work["pred_class"].isin(eval_class_set)).sum())
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=UserWarning)
             bal_acc = float(balanced_accuracy_score(work[class_col], work["pred_class"]))
@@ -212,6 +214,7 @@ def compute_statistical_tests(
             )
         )
     else:
+        n_pred_outside_eval = 0
         bal_acc = np.nan
         macro_f1 = np.nan
 
@@ -228,6 +231,7 @@ def compute_statistical_tests(
         "accuracy": float(n_corr / len(work)),
         "balanced_accuracy": bal_acc,
         "macro_f1": macro_f1,
+        "n_pred_outside_eval": n_pred_outside_eval,
         "error_rate": float(n_err / len(work)),
         "q1_error_rate": q1_err,
         "q5_error_rate": q5_err,
@@ -248,6 +252,7 @@ def compute_statistical_tests(
         "logit_or_ci_low": or_uni_lo,
         "logit_or_ci_high": or_uni_hi,
         "logit_p": p_uni,
+        "logit_adj_n": int(len(work_adj)),
         "logit_adj_classes": ",".join(sorted(mixed_classes)),
         "logit_adj_or_per_unit_dist": or_adj,
         "logit_adj_or_ci_low": or_adj_lo,
@@ -277,20 +282,12 @@ def compute_per_class_analysis(
     pred_df: pd.DataFrame,
     class_summary_df: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Analizza errore, F1, distanza e p-value (con Holm-Bonferroni) per singola classe."""
-    eval_primary = filter_by_class_sufficiency(pred_df, class_summary_df, mode="primary")
-    eval_classes = sorted(eval_primary["true_class"].unique())
-    f1_eval_map: dict[str, float] = {}
-    if "pred_class" in eval_primary.columns and len(eval_classes) > 0:
-        f1_vals = f1_score(
-            eval_primary["true_class"],
-            eval_primary["pred_class"],
-            labels=eval_classes,
-            average=None,
-            zero_division=0,
-        )
-        f1_eval_map = {c: float(v) for c, v in zip(eval_classes, f1_vals)}
+    """Analizza errore, F1, distanza e p-value (con Holm-Bonferroni) per singola classe.
 
+    Nota metodologica: la F1 di ciascuna classe viene calcolata sulle predizioni
+    complete out-of-fold (`pred_df`, N=336), in modo da includere nel denominatore
+    della precisione anche eventuali falsi positivi provenienti da `imS` e `imL`.
+    """
     all_classes = sorted(pred_df["true_class"].unique())
     f1_all_map: dict[str, float] = {}
     if "pred_class" in pred_df.columns and len(all_classes) > 0:
@@ -325,7 +322,7 @@ def compute_per_class_analysis(
             mw_p = np.nan
             auc_c = np.nan
 
-        f1_cls = f1_eval_map.get(cls, f1_all_map.get(cls, np.nan))
+        f1_cls = f1_all_map.get(cls, np.nan)
 
         rows.append(
             {

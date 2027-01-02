@@ -8,6 +8,7 @@ per aggiungere o abilitare facilmente altri classificatori in base ai risultati.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import inspect
 from typing import Callable
 
 from sklearn.base import BaseEstimator
@@ -17,6 +18,19 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, NearestCentroid
 from sklearn.svm import SVC
+
+
+def _build_logreg(seed: int, class_weight: str | None = None) -> LogisticRegression:
+    """Costruisce LogisticRegression con L2=1.0 compatibile con scikit-learn 1.5-1.10+."""
+    params = inspect.signature(LogisticRegression.__init__).parameters
+    reg_kwargs = {"alpha": 1.0} if "alpha" in params else {"C": 1.0}
+    return LogisticRegression(
+        solver="lbfgs",
+        max_iter=1000,
+        class_weight=class_weight,
+        random_state=seed,
+        **reg_kwargs,
+    )
 
 
 @dataclass(frozen=True)
@@ -35,15 +49,23 @@ CLASSIFIER_REGISTRY: dict[str, ClassifierSpec] = {
     "logreg": ClassifierSpec(
         key="logreg",
         label="Regressione Logistica (L2)",
-        builder=lambda seed: LogisticRegression(
-            max_iter=1000,
-            random_state=seed,
-        ),
+        builder=lambda seed: _build_logreg(seed, class_weight=None),
         is_default=True,
         role="primary",
         description=(
             "Classificatore lineare semplice multinomiale su feature standardizzate; "
-            "indipendente meccanicamente dalla distanza euclidea dal centroide."
+            "regola decisionale distinta dalla distanza euclidea dal centroide."
+        ),
+    ),
+    "logreg_balanced": ClassifierSpec(
+        key="logreg_balanced",
+        label="Regressione Logistica (L2, bilanciata)",
+        builder=lambda seed: _build_logreg(seed, class_weight="balanced"),
+        is_default=False,
+        role="sensitivity",
+        description=(
+            "Controllo di sensibilità con pesi inversamente proporzionali alla "
+            "frequenza di classe per verificare l'effetto dei prior sugli errori in Q1."
         ),
     ),
     "nearest_centroid": ClassifierSpec(

@@ -93,7 +93,19 @@ def load_ecoli_dataset(
     for col in FEATURE_COLS:
         df[col] = df[col].astype(float)
 
+    if int(df[FEATURE_COLS].duplicated().sum()) != 0:
+        raise ValueError("Sono presenti profili numerici duplicati tra le feature.")
+
     return df
+
+
+def compute_feature_correlations(
+    df: pd.DataFrame,
+    feature_cols: Iterable[str] = FEATURE_COLS,
+) -> pd.DataFrame:
+    """Calcola la matrice di correlazione di Pearson tra i descrittori."""
+    cols = list(feature_cols)
+    return df[cols].corr(method="pearson")
 
 
 def summarize_classes(

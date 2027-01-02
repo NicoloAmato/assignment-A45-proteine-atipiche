@@ -19,7 +19,12 @@ from src.cv_pipeline import (
     fit_and_predict_fold,
     run_cv_experiment,
 )
-from src.data_loader import FEATURE_COLS, load_ecoli_dataset, summarize_classes
+from src.data_loader import (
+    FEATURE_COLS,
+    compute_feature_correlations,
+    load_ecoli_dataset,
+    summarize_classes,
+)
 from src.models import build_classifier
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -35,9 +40,13 @@ def test_data_integrity(ecoli_df):
     assert len(ecoli_df) == 336
     assert ecoli_df.isna().sum().sum() == 0
     assert ecoli_df["seq_name"].nunique() == 336
+    assert int(ecoli_df[FEATURE_COLS].duplicated().sum()) == 0
     assert set(ecoli_df["target_class"].unique()) == {
         "cp", "im", "pp", "imU", "om", "omL", "imS", "imL"
     }
+    corr = compute_feature_correlations(ecoli_df, FEATURE_COLS)
+    assert corr.shape == (7, 7)
+    assert np.isclose(corr.loc["alm1", "alm2"], 0.809, atol=0.01)
 
 
 def test_safe_scaler_zero_variance():
@@ -134,6 +143,8 @@ def test_quantile_coverage_and_rare_class_flagging(ecoli_df):
     assert 0.0 <= stats_res["roc_auc_distance"] <= 1.0
     assert 0.0 <= stats_res["balanced_accuracy"] <= 1.0
     assert 0.0 <= stats_res["macro_f1"] <= 1.0
+    assert stats_res["n_pred_outside_eval"] == 0
+    assert stats_res["logit_adj_n"] == 327
     assert np.isclose(stats_res["q1_error_rate"], q5.iloc[0]["error_rate"])
     assert np.isclose(stats_res["q5_error_rate"], q5.iloc[-1]["error_rate"])
 
@@ -143,10 +154,19 @@ def test_quantile_coverage_and_rare_class_flagging(ecoli_df):
     assert suff["mannwhitney_p_holm"].notna().all()
     assert (suff["mannwhitney_p_holm"] >= suff["mannwhitney_p"] - 1e-12).all()
     assert (suff["mannwhitney_p_holm"] <= 1.0).all()
+    # F1 di omL deve includere anche il falso positivo NLPA_ECOLI (imL -> omL)
+    oml_f1 = float(per_cls.loc[per_cls["target_class"] == "omL", "f1_class"].iloc[0])
+    assert oml_f1 < 0.90
 
 
 def test_extensible_classifier_registry(ecoli_df):
-    for key in ("logreg", "nearest_centroid", "knn", "lda", "gnb"):
+    logreg = build_classifier("logreg", 42)
+    assert getattr(logreg, "alpha", None) == 1.0 or logreg.C == 1.0
+    assert logreg.solver == "lbfgs"
+    assert logreg.max_iter == 1000
+    assert logreg.class_weight is None
+
+    for key in ("logreg", "logreg_balanced", "nearest_centroid", "knn", "lda", "gnb"):
         exp = run_cv_experiment(ecoli_df, classifier_key=key, n_splits=5, random_state=42)
         assert len(exp.predictions_df) == 336
         assert exp.predictions_df["pred_class"].notna().all()

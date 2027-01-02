@@ -22,6 +22,7 @@ from src.data_loader import (
     CONTINUOUS_FEATURE_COLS,
     FEATURE_COLS,
     NO_CHG_FEATURE_COLS,
+    compute_feature_correlations,
     load_ecoli_dataset,
     summarize_classes,
     summarize_features,
@@ -31,6 +32,7 @@ from src.report_generator import generate_markdown_report
 from src.visualization import (
     plot_atypical_cases_heatmap,
     plot_class_distribution,
+    plot_eda_features,
     plot_error_distance_curve,
     plot_within_class_and_sensitivity,
 )
@@ -56,9 +58,17 @@ def run_full_pipeline(
     df = load_ecoli_dataset(data_path, verify_checksum=True)
     class_summary_df = summarize_classes(df, n_splits=n_splits, borderline_threshold=10)
     feature_summary_df = summarize_features(df, FEATURE_COLS)
+    feature_corr_df = compute_feature_correlations(df, FEATURE_COLS)
 
     class_summary_df.to_csv(tables_dir / "class_summary.csv", index=False)
     feature_summary_df.to_csv(tables_dir / "feature_summary.csv", index=False)
+    feature_corr_df.to_csv(tables_dir / "feature_correlations.csv", index=True)
+
+    # Sottoinsieme delle 6 classi valutabili (n >= n_splits) per verifica fit senza classi rare
+    evaluable_classes = set(
+        class_summary_df.loc[class_summary_df["evaluable_primary"], "target_class"]
+    )
+    df_6cls = df[df["target_class"].isin(evaluable_classes)].reset_index(drop=True)
 
     # 2. Esperimenti CV senza leakage
     exp_primary = run_cv_experiment(
@@ -72,6 +82,30 @@ def run_full_pipeline(
     exp_benchmark = run_cv_experiment(
         df,
         classifier_key=benchmark_clf,
+        feature_cols=FEATURE_COLS,
+        n_splits=n_splits,
+        n_repeats=1,
+        random_state=random_state,
+    )
+    exp_primary_6cls = run_cv_experiment(
+        df_6cls,
+        classifier_key=primary_clf,
+        feature_cols=FEATURE_COLS,
+        n_splits=n_splits,
+        n_repeats=1,
+        random_state=random_state,
+    )
+    exp_benchmark_6cls = run_cv_experiment(
+        df_6cls,
+        classifier_key=benchmark_clf,
+        feature_cols=FEATURE_COLS,
+        n_splits=n_splits,
+        n_repeats=1,
+        random_state=random_state,
+    )
+    exp_balanced = run_cv_experiment(
+        df_6cls,
+        classifier_key="logreg_balanced",
         feature_cols=FEATURE_COLS,
         n_splits=n_splits,
         n_repeats=1,
@@ -104,12 +138,17 @@ def run_full_pipeline(
 
     exp_primary.predictions_df.to_csv(tables_dir / "oof_predictions_primary.csv", index=False)
     exp_benchmark.predictions_df.to_csv(tables_dir / "oof_predictions_benchmark.csv", index=False)
+    exp_benchmark_6cls.predictions_df.to_csv(tables_dir / "oof_predictions_benchmark_6cls.csv", index=False)
+    exp_balanced.predictions_df.to_csv(tables_dir / "oof_predictions_balanced.csv", index=False)
     exp_primary.fold_metadata_df.to_csv(tables_dir / "fold_metadata_primary.csv", index=False)
     exp_rep20.protein_summary_df.to_csv(tables_dir / "repeated_cv20_protein_summary.csv", index=False)
 
     # 3. Filtri per sufficienza campionaria e tabelle quantili
     eval_primary = filter_by_class_sufficiency(exp_primary.predictions_df, class_summary_df, mode="primary")
     eval_benchmark = filter_by_class_sufficiency(exp_benchmark.predictions_df, class_summary_df, mode="primary")
+    eval_primary_6cls = exp_primary_6cls.predictions_df.copy()
+    eval_benchmark_6cls = exp_benchmark_6cls.predictions_df.copy()
+    eval_balanced = exp_balanced.predictions_df.copy()
     eval_cont5 = filter_by_class_sufficiency(exp_cont5.predictions_df, class_summary_df, mode="primary")
     eval_no_chg = filter_by_class_sufficiency(exp_no_chg.predictions_df, class_summary_df, mode="primary")
     eval_strict = filter_by_class_sufficiency(exp_primary.predictions_df, class_summary_df, mode="strict")
@@ -119,6 +158,8 @@ def run_full_pipeline(
     q5_primary = compute_quantile_error_table(eval_primary, n_bins=5, prefix="Q")
     q10_primary = compute_quantile_error_table(eval_primary, n_bins=10, prefix="D")
     q5_benchmark = compute_quantile_error_table(eval_benchmark, n_bins=5, prefix="Q")
+    q5_benchmark_6cls = compute_quantile_error_table(eval_benchmark_6cls, n_bins=5, prefix="Q")
+    q5_balanced = compute_quantile_error_table(eval_balanced, n_bins=5, prefix="Q")
     q5_cont5 = compute_quantile_error_table(eval_cont5, n_bins=5, prefix="Q")
     q5_rep20 = compute_quantile_error_table(
         eval_rep20,
@@ -132,12 +173,17 @@ def run_full_pipeline(
     q5_primary.to_csv(tables_dir / "quantile_error_quintiles.csv", index=False)
     q10_primary.to_csv(tables_dir / "quantile_error_deciles.csv", index=False)
     q5_benchmark.to_csv(tables_dir / "quantile_error_quintiles_benchmark.csv", index=False)
+    q5_benchmark_6cls.to_csv(tables_dir / "quantile_error_quintiles_benchmark_6cls.csv", index=False)
+    q5_balanced.to_csv(tables_dir / "quantile_error_quintiles_balanced.csv", index=False)
     q5_cont5.to_csv(tables_dir / "quantile_error_quintiles_cont5.csv", index=False)
     q5_rep20.to_csv(tables_dir / "quantile_error_quintiles_rep20.csv", index=False)
 
     # 4. Test statistici e confronti di sensibilità
     stats_primary = compute_statistical_tests(eval_primary)
     stats_benchmark = compute_statistical_tests(eval_benchmark)
+    stats_primary_6cls = compute_statistical_tests(eval_primary_6cls)
+    stats_benchmark_6cls = compute_statistical_tests(eval_benchmark_6cls)
+    stats_balanced = compute_statistical_tests(eval_balanced)
     stats_cont5 = compute_statistical_tests(eval_cont5)
     stats_no_chg = compute_statistical_tests(eval_no_chg)
     stats_strict = compute_statistical_tests(eval_strict)
@@ -156,12 +202,15 @@ def run_full_pipeline(
     }
 
     sensitivity_rows = [
-        {"scenario": f"Primario ({primary_clf}, 7 feat, n>=5)", **stats_primary},
-        {"scenario": f"Benchmark ({benchmark_clf}, 7 feat, n>=5)", **stats_benchmark},
-        {"scenario": f"Sensibilità 5 feat continue ({primary_clf}, n>=5)", **stats_cont5},
-        {"scenario": f"Sensibilità senza chg ({primary_clf}, 6 feat, n>=5)", **stats_no_chg},
-        {"scenario": f"Stretto senza omL ({primary_clf}, 7 feat, n>=10)", **stats_strict},
-        {"scenario": f"Dataset completo ({primary_clf}, 7 feat, tutti N=336)", **stats_all336},
+        {"scenario": f"Primario ({primary_clf}, fit 8 classi, eval n>=5)", **stats_primary},
+        {"scenario": f"Primario fit 6 classi ({primary_clf}, n>=5)", **stats_primary_6cls},
+        {"scenario": f"Benchmark ({benchmark_clf}, fit 8 classi, eval n>=5)", **stats_benchmark},
+        {"scenario": f"Benchmark fit 6 classi ({benchmark_clf}, n>=5)", **stats_benchmark_6cls},
+        {"scenario": "LogReg bilanciata (fit 6 classi, class_weight=balanced)", **stats_balanced},
+        {"scenario": f"Sensibilità 5 feat continue ({primary_clf}, eval n>=5)", **stats_cont5},
+        {"scenario": f"Sensibilità senza chg ({primary_clf}, 6 feat, eval n>=5)", **stats_no_chg},
+        {"scenario": f"Stretto senza omL ({primary_clf}, 7 feat, eval n>=10)", **stats_strict},
+        {"scenario": f"Dataset completo ({primary_clf}, 7 feat, tutte N=336)", **stats_all336},
     ]
     sensitivity_df = pd.DataFrame(sensitivity_rows)
     sensitivity_df.to_csv(tables_dir / "sensitivity_comparison.csv", index=False)
@@ -195,34 +244,37 @@ def run_full_pipeline(
     fig1 = plot_class_distribution(class_summary_df, figures_dir / "fig1_class_distribution.png")
     plt.close(fig1)
 
-    fig2 = plot_error_distance_curve(
+    fig2_eda = plot_eda_features(df, FEATURE_COLS, figures_dir / "fig2_eda_features.png")
+    plt.close(fig2_eda)
+
+    fig3 = plot_error_distance_curve(
         q5_primary=q5_primary,
-        q5_benchmark=q5_benchmark,
+        q5_benchmark=q5_benchmark_6cls,
         q10_primary=q10_primary,
         eval_primary_df=eval_primary,
         stats_primary=stats_primary,
         primary_label=primary_spec.label if primary_clf != "logreg" else "Regressione logistica",
-        benchmark_label=bench_spec.label if benchmark_clf != "nearest_centroid" else "Nearest centroid",
-        output_path=figures_dir / "fig2_error_distance_curve.png",
+        benchmark_label=bench_spec.label if benchmark_clf != "nearest_centroid" else "Nearest centroid (6 classi)",
+        output_path=figures_dir / "fig3_error_distance_curve.png",
     )
-    plt.close(fig2)
+    plt.close(fig3)
 
-    fig3 = plot_within_class_and_sensitivity(
+    fig4 = plot_within_class_and_sensitivity(
         per_class_df=per_class_df,
         q5_all7=q5_primary,
         q5_cont5=q5_cont5,
         q5_rep20=q5_rep20,
         stats_primary=stats_primary,
-        output_path=figures_dir / "fig3_class_stratified_and_sensitivity.png",
-    )
-    plt.close(fig3)
-
-    fig4 = plot_atypical_cases_heatmap(
-        atypical_df=atypical_df,
-        feature_cols=FEATURE_COLS,
-        output_path=figures_dir / "fig4_atypical_cases_profile.png",
+        output_path=figures_dir / "fig4_class_stratified_and_sensitivity.png",
     )
     plt.close(fig4)
+
+    fig5 = plot_atypical_cases_heatmap(
+        atypical_df=atypical_df,
+        feature_cols=FEATURE_COLS,
+        output_path=figures_dir / "fig5_atypical_cases_profile.png",
+    )
+    plt.close(fig5)
 
     # 7. Generazione riepilogo Markdown automatico (opzionale, per non duplicare results/report.md)
     report_path: Path | None = None

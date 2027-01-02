@@ -109,6 +109,78 @@ def plot_class_distribution(
     return fig
 
 
+def plot_eda_features(
+    df: pd.DataFrame,
+    feature_cols: Sequence[str] = FEATURE_COLS,
+    output_path: Path | None = None,
+) -> plt.Figure:
+    """Fig. 2: Correlazione tra descrittori e profili medi per compartimento principale."""
+    fig, axes = plt.subplots(1, 2, figsize=(13.0, 4.6), dpi=300)
+
+    # Pannello a: matrice di correlazione di Pearson
+    ax = axes[0]
+    ax.grid(False)
+    corr = df[list(feature_cols)].corr(method="pearson")
+    sns.heatmap(
+        corr,
+        annot=True,
+        fmt=".2f",
+        annot_kws={"size": 8.4},
+        cmap="RdBu_r",
+        center=0.0,
+        vmin=-1.0,
+        vmax=1.0,
+        square=True,
+        linewidths=0.5,
+        linecolor="#f0f0f0",
+        cbar_kws={"label": "Correlazione di Pearson (r)", "shrink": 0.82},
+        ax=ax,
+    )
+    ax.set_title("a) Correlazione tra i 7 descrittori (N = 336)", loc="left", pad=8)
+
+    # Pannello b: profili medi (z-score) delle 5 feature continue per le 5 classi principali
+    ax = axes[1]
+    cont_cols = ["mcg", "gvh", "aac", "alm1", "alm2"]
+    main_classes = ["cp", "im", "imU", "pp", "om"]
+    sub = df[df["target_class"].isin(main_classes)].copy()
+    z_sub = sub[cont_cols].apply(lambda s: (s - s.mean()) / s.std(ddof=0))
+    z_sub["target_class"] = sub["target_class"].values
+    means = z_sub.groupby("target_class")[cont_cols].mean().loc[main_classes]
+
+    class_styles = {
+        "cp": ("#2b5c8f", "-o", "cp (n=143)"),
+        "im": ("#b84a39", "-s", "im (n=77)"),
+        "imU": ("#d97a2b", "--^", "imU (n=35)"),
+        "pp": ("#4a7c59", "-D", "pp (n=52)"),
+        "om": ("#6c5b7b", ":v", "om (n=20)"),
+    }
+    x = np.arange(len(cont_cols))
+    for cls in main_classes:
+        color, fmt, label = class_styles[cls]
+        ax.plot(
+            x,
+            means.loc[cls].to_numpy(),
+            fmt,
+            color=color,
+            linewidth=1.8,
+            markersize=5.6,
+            label=label,
+        )
+
+    ax.axhline(0.0, color="#888888", linestyle="--", linewidth=0.9, alpha=0.7)
+    ax.set_xticks(x)
+    ax.set_xticklabels(cont_cols)
+    ax.set_ylabel("Valore medio standardizzato (z)")
+    ax.set_xlabel("Descrittori continui")
+    ax.set_title("b) Profilo medio per compartimento (classi con n ≥ 10)", loc="left", pad=8)
+    ax.legend(loc="upper left", ncol=2, frameon=False)
+
+    fig.tight_layout(w_pad=2.4)
+    if output_path is not None:
+        fig.savefig(output_path, dpi=300, bbox_inches="tight")
+    return fig
+
+
 def plot_error_distance_curve(
     q5_primary: pd.DataFrame,
     q5_benchmark: pd.DataFrame,
@@ -119,7 +191,7 @@ def plot_error_distance_curve(
     benchmark_label: str = "Nearest centroid",
     output_path: Path | None = None,
 ) -> plt.Figure:
-    """Fig. 2: Curva errore/distanza per quintili, decili e distribuzione distanze."""
+    """Fig. 3: Curva errore/distanza per quintili, decili e distribuzione distanze."""
     fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.5), dpi=300)
 
     # Pannello a: Quintili
@@ -286,7 +358,7 @@ def plot_within_class_and_sensitivity(
     stats_primary: dict,
     output_path: Path | None = None,
 ) -> plt.Figure:
-    """Fig. 3: Errore intra-classe e controllo di stabilità su feature continue e CV ripetuta."""
+    """Fig. 4: Errore intra-classe e controllo di stabilità su feature continue e CV ripetuta."""
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.4), dpi=300)
 
     # Pannello a: Controllo intra-classe
@@ -383,7 +455,7 @@ def plot_atypical_cases_heatmap(
     feature_cols: Sequence[str] = FEATURE_COLS,
     output_path: Path | None = None,
 ) -> plt.Figure:
-    """Fig. 4: Heatmap degli scostamenti Δz per le 12 proteine più lontane dal centroide."""
+    """Fig. 5: Heatmap degli scostamenti Δz per le 12 proteine più lontane dal centroide."""
     dz_cols = [f"dz_{f}" for f in feature_cols]
     mat = atypical_df[dz_cols].to_numpy(dtype=float)
 

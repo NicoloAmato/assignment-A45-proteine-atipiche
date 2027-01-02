@@ -6,7 +6,7 @@
 * **Archivio:** UCI Machine Learning Repository (ID 39): <https://archive.ics.uci.edu/dataset/39/ecoli>
 * **Autori e rilascio:** Kenta Nakai e Paul Horton, settembre 1996.
 * **Annotazioni biologiche:** gli identificativi `seq_name` e le classi di localizzazione derivano dal database SWISS-PROT (oggi parte di UniProtKB/Swiss-Prot).
-* **Dimensione:** 336 proteine, 7 descrittori numerici, 1 identificativo univoco di sequenza, 8 classi di localizzazione (`cp`, `im`, `pp`, `imU`, `om`, `omL`, `imS`, `imL`). Non sono presenti valori mancanti né duplicati.
+* **Dimensione:** 336 proteine, 7 descrittori numerici, 1 identificativo univoco di sequenza, 8 classi di localizzazione (`cp`, `im`, `pp`, `imU`, `om`, `omL`, `imS`, `imL`). Non sono presenti valori mancanti, identificativi duplicati né profili numerici identici tra proteine diverse.
 
 ## File inclusi in `data/raw/`
 
