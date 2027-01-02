@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import warnings
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ import pytest
 from src.analysis import (
     compute_per_class_analysis,
     compute_quantile_error_table,
+    compute_repeated_cv_metrics,
     compute_statistical_tests,
     filter_by_class_sufficiency,
 )
@@ -167,9 +169,27 @@ def test_extensible_classifier_registry(ecoli_df):
     assert logreg.class_weight is None
 
     for key in ("logreg", "logreg_balanced", "nearest_centroid", "knn", "lda", "gnb"):
-        exp = run_cv_experiment(ecoli_df, classifier_key=key, n_splits=5, random_state=42)
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message=r"self\.within_class_std_dev_ has at least 1 zero standard deviation",
+                category=UserWarning,
+            )
+            exp = run_cv_experiment(ecoli_df, classifier_key=key, n_splits=5, random_state=42)
         assert len(exp.predictions_df) == 336
         assert exp.predictions_df["pred_class"].notna().all()
+
+
+def test_repeated_cv_metrics(ecoli_df):
+    cls_sum = summarize_classes(ecoli_df, n_splits=5, borderline_threshold=10)
+    exp_rep = run_cv_experiment(ecoli_df, classifier_key="logreg", n_splits=5, n_repeats=3, random_state=42)
+    per_rep, summary = compute_repeated_cv_metrics(exp_rep.predictions_df, cls_sum, mode="primary")
+    assert len(per_rep) == 3
+    assert summary["n_repeats"] == 3
+    assert summary["n_evaluable"] == 332
+    assert 0.80 <= summary["accuracy_mean"] <= 0.95
+    assert summary["accuracy_std"] >= 0.0
+    assert 0.65 <= summary["roc_auc_mean"] <= 0.95
 
 
 def test_reproducibility(ecoli_df):

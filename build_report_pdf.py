@@ -139,10 +139,14 @@ blockquote p:last-child {
 table {
     width: 100%;
     border-collapse: collapse;
-    margin: 6px 0 10px 0;
-    font-size: 8.0pt;
-    line-height: 1.3;
+    margin: 5px 0 9px 0;
+    font-size: 7.9pt;
+    line-height: 1.28;
     page-break-inside: auto;
+}
+table.keep-together {
+    page-break-inside: avoid;
+    break-inside: avoid;
 }
 thead {
     display: table-header-group;
@@ -156,13 +160,20 @@ th {
     color: #ffffff;
     font-weight: 600;
     text-align: left;
-    padding: 4.5px 6px;
+    padding: 4.2px 5.5px;
     border: 0.5px solid #2b5c8f;
 }
+th code {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
 td {
-    padding: 4px 6px;
+    padding: 3.6px 5.5px;
     border-bottom: 0.5px solid #d1d5db;
     vertical-align: top;
+}
+td.nowrap, th.nowrap {
+    white-space: nowrap;
 }
 tbody tr:nth-child(even) {
     background: #f8fafc;
@@ -252,6 +263,7 @@ def inline_math_to_html(text: str) -> str:
         r"$\rho$": "&rho;",
         r"$p_{\text{Holm}} \le 0.0105$": "<i>p</i><sub>Holm</sub> &le; 0.0105",
         r"$p_{\text{Holm}} = 0.321$": "<i>p</i><sub>Holm</sub> = 0.321",
+        r"$d \approx 3$": "<i>d</i> &approx; 3",
         r"$d \in [2.11, 6.42]$": "<i>d</i> &isin; [2.11, 6.42]",
         r"$d \in [0.21, 0.87]$": "<i>d</i> &isin; [0.21, 0.87]",
         r"$d = 16.78$": "<i>d</i> = 16.78",
@@ -353,6 +365,32 @@ def preprocess_markdown_to_html(md_text: str, results_dir: Path) -> str:
             html,
             flags=re.DOTALL,
         )
+
+        # Evita spezzamento su tabelle corte (fino a 9 righe nel corpo)
+        def style_table(match: re.Match) -> str:
+            tbl = match.group(0)
+            tbody_match = re.search(r"<tbody>(.*?)</tbody>", tbl, re.DOTALL)
+            n_rows = len(re.findall(r"<tr>", tbody_match.group(1))) if tbody_match else 0
+            if n_rows <= 9:
+                tbl = tbl.replace("<table>", '<table class="keep-together">', 1)
+
+            # Evita a-capo scomodi in celle brevi con intervalli numerici, frecce o +/-
+            def add_nowrap(td_match: re.Match) -> str:
+                attrs, inner = td_match.group(1), td_match.group(2)
+                plain = re.sub(r"<[^>]+>", "", inner).strip()
+                if len(plain) <= 19 and (
+                    re.match(r"^\d+\.\d+-\d+\.\d+$", plain)
+                    or re.match(r"^\[.*\]$", plain)
+                    or "&rarr;" in inner
+                    or "±" in plain
+                ):
+                    return f'<td{attrs} class="nowrap">{inner}</td>'
+                return td_match.group(0)
+
+            tbl = re.sub(r"<td([^>]*)>(.*?)</td>", add_nowrap, tbl, flags=re.DOTALL)
+            return tbl
+
+        html = re.sub(r"<table>.*?</table>", style_table, html, flags=re.DOTALL)
         return html
 
     main_html = convert_block(main_md)

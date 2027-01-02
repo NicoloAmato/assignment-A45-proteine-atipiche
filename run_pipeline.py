@@ -12,6 +12,7 @@ from scipy import stats
 from src.analysis import (
     compute_per_class_analysis,
     compute_quantile_error_table,
+    compute_repeated_cv_metrics,
     compute_statistical_tests,
     extract_atypical_cases,
     extract_rare_classes_audit,
@@ -103,6 +104,14 @@ def run_full_pipeline(
         n_repeats=1,
         random_state=random_state,
     )
+    exp_balanced_8cls = run_cv_experiment(
+        df,
+        classifier_key="logreg_balanced",
+        feature_cols=FEATURE_COLS,
+        n_splits=n_splits,
+        n_repeats=1,
+        random_state=random_state,
+    )
     exp_balanced = run_cv_experiment(
         df_6cls,
         classifier_key="logreg_balanced",
@@ -148,6 +157,7 @@ def run_full_pipeline(
     eval_benchmark = filter_by_class_sufficiency(exp_benchmark.predictions_df, class_summary_df, mode="primary")
     eval_primary_6cls = exp_primary_6cls.predictions_df.copy()
     eval_benchmark_6cls = exp_benchmark_6cls.predictions_df.copy()
+    eval_balanced_8cls = filter_by_class_sufficiency(exp_balanced_8cls.predictions_df, class_summary_df, mode="primary")
     eval_balanced = exp_balanced.predictions_df.copy()
     eval_cont5 = filter_by_class_sufficiency(exp_cont5.predictions_df, class_summary_df, mode="primary")
     eval_no_chg = filter_by_class_sufficiency(exp_no_chg.predictions_df, class_summary_df, mode="primary")
@@ -183,11 +193,17 @@ def run_full_pipeline(
     stats_benchmark = compute_statistical_tests(eval_benchmark)
     stats_primary_6cls = compute_statistical_tests(eval_primary_6cls)
     stats_benchmark_6cls = compute_statistical_tests(eval_benchmark_6cls)
+    stats_balanced_8cls = compute_statistical_tests(eval_balanced_8cls)
     stats_balanced = compute_statistical_tests(eval_balanced)
     stats_cont5 = compute_statistical_tests(eval_cont5)
     stats_no_chg = compute_statistical_tests(eval_no_chg)
     stats_strict = compute_statistical_tests(eval_strict)
     stats_all336 = compute_statistical_tests(eval_all336)
+
+    rep20_per_repeat_df, rep20_repeat_metrics = compute_repeated_cv_metrics(
+        exp_rep20.predictions_df, class_summary_df, mode="primary"
+    )
+    rep20_per_repeat_df.to_csv(tables_dir / "repeated_cv20_per_repeat_metrics.csv", index=False)
 
     rep_spearman = stats.spearmanr(
         eval_rep20["mean_dist_true_centroid"], eval_rep20["mean_error_rate"]
@@ -199,13 +215,18 @@ def run_full_pipeline(
         "spearman_p": float(rep_spearman.pvalue),
         "q1_error_rate": float(q5_rep20.iloc[0]["error_rate"]),
         "q5_error_rate": float(q5_rep20.iloc[-1]["error_rate"]),
+        **rep20_repeat_metrics,
     }
+    pd.DataFrame([rep20_summary_stats]).to_csv(
+        tables_dir / "repeated_cv20_metrics_summary.csv", index=False
+    )
 
     sensitivity_rows = [
         {"scenario": f"Primario ({primary_clf}, fit 8 classi, eval n>=5)", **stats_primary},
         {"scenario": f"Primario fit 6 classi ({primary_clf}, n>=5)", **stats_primary_6cls},
         {"scenario": f"Benchmark ({benchmark_clf}, fit 8 classi, eval n>=5)", **stats_benchmark},
         {"scenario": f"Benchmark fit 6 classi ({benchmark_clf}, n>=5)", **stats_benchmark_6cls},
+        {"scenario": "LogReg bilanciata (fit 8 classi, eval n>=5, balanced)", **stats_balanced_8cls},
         {"scenario": "LogReg bilanciata (fit 6 classi, class_weight=balanced)", **stats_balanced},
         {"scenario": f"Sensibilità 5 feat continue ({primary_clf}, eval n>=5)", **stats_cont5},
         {"scenario": f"Sensibilità senza chg ({primary_clf}, 6 feat, eval n>=5)", **stats_no_chg},
@@ -253,8 +274,8 @@ def run_full_pipeline(
         q10_primary=q10_primary,
         eval_primary_df=eval_primary,
         stats_primary=stats_primary,
-        primary_label=primary_spec.label if primary_clf != "logreg" else "Regressione logistica",
-        benchmark_label=bench_spec.label if benchmark_clf != "nearest_centroid" else "Nearest centroid (6 classi)",
+        primary_label=primary_spec.label if primary_clf != "logreg" else "Regressione logistica (fit 8 classi)",
+        benchmark_label=bench_spec.label if benchmark_clf != "nearest_centroid" else "Nearest centroid (fit 6 classi)",
         output_path=figures_dir / "fig3_error_distance_curve.png",
     )
     plt.close(fig3)
@@ -283,10 +304,10 @@ def run_full_pipeline(
             output_path=project_dir / "results" / "report_summary.md",
             class_summary_df=class_summary_df,
             q5_primary=q5_primary,
-            q5_benchmark=q5_benchmark,
+            q5_benchmark=q5_benchmark_6cls,
             q10_primary=q10_primary,
             stats_primary=stats_primary,
-            stats_benchmark=stats_benchmark,
+            stats_benchmark=stats_benchmark_6cls,
             stats_cont5=stats_cont5,
             stats_strict=stats_strict,
             stats_all336=stats_all336,

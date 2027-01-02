@@ -105,7 +105,7 @@ def plot_class_distribution(
 
     fig.tight_layout()
     if output_path is not None:
-        fig.savefig(output_path, dpi=300, bbox_inches="tight")
+        fig.savefig(output_path, dpi=300, bbox_inches="tight", metadata={"Software": None})
     return fig
 
 
@@ -177,7 +177,7 @@ def plot_eda_features(
 
     fig.tight_layout(w_pad=2.4)
     if output_path is not None:
-        fig.savefig(output_path, dpi=300, bbox_inches="tight")
+        fig.savefig(output_path, dpi=300, bbox_inches="tight", metadata={"Software": None})
     return fig
 
 
@@ -282,14 +282,27 @@ def plot_error_distance_curve(
     d_obs = eval_primary_df["dist_true_centroid"].to_numpy(dtype=float)
     e_obs = eval_primary_df["is_error"].to_numpy(dtype=int)
     uni_fit = fit_logistic_mle(np.column_stack([np.ones(len(d_obs)), d_obs]), e_obs)
-    d_grid = np.linspace(d_obs.min(), np.percentile(d_obs, 99), 200)
-    p_grid = 1.0 / (1.0 + np.exp(-(uni_fit["beta"][0] + uni_fit["beta"][1] * d_grid)))
+    d_grid = np.linspace(d_obs.min(), min(float(np.percentile(d_obs, 98.5)), 4.2), 200)
+    X_grid = np.column_stack([np.ones(len(d_grid)), d_grid])
+    eta_grid = X_grid @ uni_fit["beta"]
+    se_eta = np.sqrt(np.clip(np.einsum("ij,jk,ik->i", X_grid, uni_fit["cov"], X_grid), 0.0, None))
+    p_grid = 1.0 / (1.0 + np.exp(-eta_grid))
+    p_lo = 1.0 / (1.0 + np.exp(-(eta_grid - 1.96 * se_eta)))
+    p_hi = 1.0 / (1.0 + np.exp(-(eta_grid + 1.96 * se_eta)))
+    ax.fill_between(
+        d_grid,
+        p_lo * 100.0,
+        p_hi * 100.0,
+        color=PALETTE["error"],
+        alpha=0.14,
+        linewidth=0,
+    )
     ax.plot(
         d_grid,
         p_grid * 100.0,
         color=PALETTE["error"],
         linewidth=1.8,
-        label="Andamento logistico",
+        label="Andamento logistico (IC 95%)",
     )
     ax.set_xlabel("Distanza euclidea dal centroide vero")
     ax.set_ylabel("Tasso / probabilità di errore (%)")
@@ -346,7 +359,7 @@ def plot_error_distance_curve(
 
     fig.tight_layout(w_pad=2.2)
     if output_path is not None:
-        fig.savefig(output_path, dpi=300, bbox_inches="tight")
+        fig.savefig(output_path, dpi=300, bbox_inches="tight", metadata={"Software": None})
     return fig
 
 
@@ -446,7 +459,7 @@ def plot_within_class_and_sensitivity(
 
     fig.tight_layout(w_pad=2.4)
     if output_path is not None:
-        fig.savefig(output_path, dpi=300, bbox_inches="tight")
+        fig.savefig(output_path, dpi=300, bbox_inches="tight", metadata={"Software": None})
     return fig
 
 
@@ -501,5 +514,5 @@ def plot_atypical_cases_heatmap(
 
     fig.tight_layout()
     if output_path is not None:
-        fig.savefig(output_path, dpi=300, bbox_inches="tight")
+        fig.savefig(output_path, dpi=300, bbox_inches="tight", metadata={"Software": None})
     return fig

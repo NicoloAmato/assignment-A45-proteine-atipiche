@@ -132,6 +132,7 @@ def fit_logistic_mle(X: np.ndarray, y: np.ndarray) -> dict[str, np.ndarray]:
     return {
         "beta": beta,
         "se": se,
+        "cov": cov,
         "z": z_vals,
         "p_value": p_vals,
         "converged": bool(res.success),
@@ -261,6 +262,61 @@ def compute_statistical_tests(
         "within_class_norm_auc": auc_norm,
         "within_class_norm_mw_p": float(mw_norm.pvalue),
     }
+
+
+def compute_repeated_cv_metrics(
+    pred_df: pd.DataFrame,
+    class_summary_df: pd.DataFrame,
+    mode: str = "primary",
+) -> tuple[pd.DataFrame, dict[str, float | int]]:
+    """Calcola media e DS delle metriche per singola ripetizione della CV ripetuta."""
+    work = filter_by_class_sufficiency(pred_df, class_summary_df, mode=mode)
+    labels = sorted(work["true_class"].unique())
+    label_set = set(labels)
+    rows = []
+    for rep_id, grp in work.groupby("repeat", sort=True):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=UserWarning)
+            bal_acc = float(balanced_accuracy_score(grp["true_class"], grp["pred_class"]))
+        macro_f1 = float(
+            f1_score(
+                grp["true_class"],
+                grp["pred_class"],
+                labels=labels,
+                average="macro",
+                zero_division=0,
+            )
+        )
+        rows.append(
+            {
+                "repeat": int(rep_id),
+                "n_evaluable": int(len(grp)),
+                "n_errors": int(grp["is_error"].sum()),
+                "n_pred_outside_eval": int((~grp["pred_class"].isin(label_set)).sum()),
+                "accuracy": float(1.0 - grp["is_error"].mean()),
+                "balanced_accuracy": bal_acc,
+                "macro_f1": macro_f1,
+                "roc_auc_distance": float(roc_auc_score(grp["is_error"], grp["dist_true_centroid"])),
+            }
+        )
+
+    per_repeat_df = pd.DataFrame(rows)
+    summary = {
+        "n_repeats": int(len(per_repeat_df)),
+        "n_evaluable": int(per_repeat_df["n_evaluable"].iloc[0]) if len(per_repeat_df) else 0,
+        "accuracy_mean": float(per_repeat_df["accuracy"].mean()),
+        "accuracy_std": float(per_repeat_df["accuracy"].std(ddof=1)),
+        "n_errors_mean": float(per_repeat_df["n_errors"].mean()),
+        "n_errors_std": float(per_repeat_df["n_errors"].std(ddof=1)),
+        "balanced_accuracy_mean": float(per_repeat_df["balanced_accuracy"].mean()),
+        "balanced_accuracy_std": float(per_repeat_df["balanced_accuracy"].std(ddof=1)),
+        "macro_f1_mean": float(per_repeat_df["macro_f1"].mean()),
+        "macro_f1_std": float(per_repeat_df["macro_f1"].std(ddof=1)),
+        "roc_auc_mean": float(per_repeat_df["roc_auc_distance"].mean()),
+        "roc_auc_std": float(per_repeat_df["roc_auc_distance"].std(ddof=1)),
+        "n_pred_outside_mean": float(per_repeat_df["n_pred_outside_eval"].mean()),
+    }
+    return per_repeat_df, summary
 
 
 def _holm_bonferroni(p_values: Sequence[float]) -> list[float]:
